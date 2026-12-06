@@ -1,0 +1,110 @@
+[
+  {
+    "id": "demo-relay-vps",
+    "name": "Example Public Relay VPS",
+    "hostname": "relay.example.com",
+    "os": "linux",
+    "group": "Relay VPS",
+    "tags": ["relay", "public"],
+    "description": "Public SSH relay node with Tailscale access",
+    "endpoints": [
+      {
+        "id": "ep-public",
+        "label": "Public",
+        "host": "192.0.2.10",
+        "port": 22,
+        "network": "public",
+        "priority": 1
+      },
+      {
+        "id": "ep-ts",
+        "label": "Tailscale",
+        "host": "100.64.0.10",
+        "port": 22,
+        "network": "tailscale",
+        "priority": 2
+      }
+    ],
+    "username": "demo-user",
+    "authType": "password",
+    "password": "CHANGE_ME",
+    "isRelay": true,
+    "isJumpHost": false,
+    "routing": {
+      "mode": "auto"
+    },
+    "enabled": true,
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+  },
+  {
+    "id": "demo-jump-gpu",
+    "name": "Example 4x GPU Jump Node",
+    "hostname": "gpu-jump-01",
+    "os": "linux",
+    "group": "GPU Cluster",
+    "tags": ["gpu", "jump"],
+    "description": "Dual-homed LAN + Tailscale GPU server acting as LAN jump host",
+    "endpoints": [
+      {
+        "id": "ep-lan",
+        "label": "LAN",
+        "host": "10.0.0.10",
+        "port": 22,
+        "network": "lan",
+        "priority": 1
+      },
+      {
+        "id": "ep-ts",
+        "label": "Tailscale",
+        "host": "100.64.0.20",
+        "port": 22,
+        "network": "tailscale",
+        "priority": 2
+      }
+    ],
+    "username": "demo-user",
+    "authType": "password",
+    "password": "CHANGE_ME",
+    "isRelay": false,
+    "isJumpHost": true,
+    "routing": {
+      "mode": "auto",
+      "relayIds": ["demo-relay-vps"]
+    },
+    "enabled": true,
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+  },
+  {
+    "id": "demo-lan-gpu",
+    "name": "Example LAN-Only GPU Server",
+    "hostname": "gpu-node-02",
+    "os": "linux",
+    "group": "GPU Cluster",
+    "tags": ["gpu", "lan-only"],
+    "description": "Internal GPU node reachable via LAN directly or 1-hop/2-hop jump",
+    "endpoints": [
+      {
+        "id": "ep-lan",
+        "label": "LAN",
+        "host": "10.0.0.21",
+        "port": 22,
+        "network": "lan",
+        "priority": 1
+      }
+    ],
+    "username": "demo-user",
+    "authType": "password",
+    "password": "CHANGE_ME",
+    "isRelay": false,
+    "isJumpHost": false,
+    "routing": {
+      "mode": "auto",
+      "preferredJumpIds": ["demo-jump-gpu"]
+    },
+    "enabled": true,
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+  }
+]

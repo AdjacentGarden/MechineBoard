@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+server/node_modules/
+web/node_modules/
+
+# Build outputs
+dist/
+server/dist/
+web/dist/
+*.tsbuildinfo
+
+# Sensitive local inventory & encryption keys (NEVER commit!)
+data/machines.json
+data/machines.json.tmp
+data/.master.key
+data/*.bak
+.env
+.env.*
+!.env.example
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db
+coverage/
