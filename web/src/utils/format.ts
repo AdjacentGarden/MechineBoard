@@ -36,15 +36,15 @@ export function formatTimeAgo(iso: string | undefined): string {
 }
 
 export function pctColorClass(pct: number | null | undefined): string {
-  if (pct === null || pct === undefined) return 'bg-slate-600';
-  if (pct >= 90) return 'bg-rose-500';
-  if (pct >= 70) return 'bg-amber-500';
-  return 'bg-emerald-500';
+  if (pct === null || pct === undefined) return 'bg-black/20';
+  if (pct >= 90) return 'bg-[#FF3B30]';
+  if (pct >= 70) return 'bg-[#FF9500]';
+  return 'bg-[#34C759]';
 }
 
 export function pctTextClass(pct: number | null | undefined): string {
-  if (pct === null || pct === undefined) return 'text-slate-400';
-  if (pct >= 90) return 'text-rose-400';
-  if (pct >= 70) return 'text-amber-400';
-  return 'text-emerald-400';
+  if (pct === null || pct === undefined) return 'text-[#86868B]';
+  if (pct >= 90) return 'text-[#D70015]';
+  if (pct >= 70) return 'text-[#B25000]';
+  return 'text-[#1B7E32]';
 }

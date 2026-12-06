@@ -1,5 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Filter, LayoutGrid, List, Search, X } from 'lucide-react';
+import {
+  Cpu,
+  Filter,
+  LayoutGrid,
+  List,
+  MemoryStick,
+  Search,
+  Server,
+  Sparkles,
+  X,
+} from 'lucide-react';
 import type { MachineMetrics, PollerStatus, PublicMachine, RoutePlan } from '../../shared/types.ts';
 import { api, subscribeMetricsStream } from './api/client.ts';
 import { TopBar } from './components/TopBar.tsx';
@@ -32,7 +42,6 @@ export const App: React.FC = () => {
   const [formModalOpen, setFormModalOpen] = useState(false);
   const [editingMachine, setEditingMachine] = useState<PublicMachine | null>(null);
 
-  // Batch SSE metric events over 120ms to avoid N separate full-App re-renders per polling tick
   const pendingMetricsRef = useRef<Record<string, MachineMetrics>>({});
   const flushTimerRef = useRef<number | null>(null);
 
@@ -95,6 +104,49 @@ export const App: React.FC = () => {
       }
     };
   }, [fetchInitialData]);
+
+  const kpis = useMemo(() => {
+    const allMetrics = machines.map((m) => metricsMap[m.id]).filter(Boolean);
+    const onlineMetrics = allMetrics.filter((m) => m.status === 'online');
+
+    const totalGpus = onlineMetrics.reduce(
+      (sum, m) => sum + m.gpus.filter((g) => g.vendor === 'nvidia' || g.memoryTotalMB !== null).length,
+      0
+    );
+    const vramUsedMB = onlineMetrics.reduce(
+      (sum, m) => sum + m.gpus.reduce((gs, g) => gs + (g.memoryUsedMB ?? 0), 0),
+      0
+    );
+    const vramTotalMB = onlineMetrics.reduce(
+      (sum, m) => sum + m.gpus.reduce((gs, g) => gs + (g.memoryTotalMB ?? 0), 0),
+      0
+    );
+    const gpuUtils = onlineMetrics.flatMap((m) =>
+      m.gpus.map((g) => g.utilizationPct).filter((v): v is number => v !== null)
+    );
+    const avgGpuUtil =
+      gpuUtils.length > 0 ? Math.round(gpuUtils.reduce((a, b) => a + b, 0) / gpuUtils.length) : null;
+
+    const totalCores = onlineMetrics.reduce((s, m) => s + (m.cpu?.cores ?? 0), 0);
+    const cpuUsages = onlineMetrics.map((m) => m.cpu?.usagePct).filter((v): v is number => typeof v === 'number');
+    const avgCpuPct =
+      cpuUsages.length > 0 ? Math.round(cpuUsages.reduce((a, b) => a + b, 0) / cpuUsages.length) : null;
+
+    const ramUsed = onlineMetrics.reduce((s, m) => s + (m.memory?.usedBytes ?? 0), 0);
+    const ramTotal = onlineMetrics.reduce((s, m) => s + (m.memory?.totalBytes ?? 0), 0);
+
+    return {
+      onlineCount: onlineMetrics.length,
+      totalGpus,
+      vramUsedMB,
+      vramTotalMB,
+      avgGpuUtil,
+      totalCores,
+      avgCpuPct,
+      ramUsed,
+      ramTotal,
+    };
+  }, [machines, metricsMap]);
 
   const groups = useMemo(() => {
     const set = new Set<string>();
@@ -227,7 +279,7 @@ export const App: React.FC = () => {
   }, [fetchInitialData]);
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-950 text-slate-100">
+    <div className="flex min-h-screen flex-col bg-[#F5F5F7] text-[#1D1D1F]">
       <TopBar
         machines={machines}
         metricsMap={metricsMap}
@@ -245,14 +297,14 @@ export const App: React.FC = () => {
       />
 
       {globalError && (
-        <div className="mx-auto mt-3 w-full max-w-[1600px] px-4">
-          <div className="flex items-center justify-between gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2 text-xs text-rose-300">
+        <div className="mx-auto mt-3 w-full max-w-[1600px] px-4 sm:px-6">
+          <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#FF3B30]/25 bg-[#FF3B30]/[0.08] px-4 py-2.5 text-xs font-medium text-[#D70015]">
             <span>{globalError}</span>
             <button
               type="button"
               onClick={() => setGlobalError(null)}
               aria-label="关闭错误提示"
-              className="rounded p-0.5 hover:bg-rose-500/20"
+              className="rounded-lg p-0.5 hover:bg-[#FF3B30]/15"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -261,19 +313,83 @@ export const App: React.FC = () => {
       )}
 
       {activeTab === 'dashboard' ? (
-        <main className="mx-auto w-full max-w-[1600px] flex-1 px-4 py-4 space-y-4">
+        <main className="mx-auto w-full max-w-[1600px] flex-1 px-4 sm:px-6 py-5 space-y-4">
+          {/* Apple Overview KPI Strip */}
+          <section aria-label="集群概览" className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="flex items-center gap-3 rounded-[18px] border border-black/[0.06] bg-white px-4 py-3 shadow-[0_1px_2px_rgba(0,0,0,0.03),0_6px_16px_rgba(0,0,0,0.02)]">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#34C759]/12 text-[#1B7E32]">
+                <Server className="h-5 w-5" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-[11px] font-medium text-[#6E6E73]">在线节点</div>
+                <div className="text-lg font-semibold tracking-tight text-[#1D1D1F] tabular-nums">
+                  {kpis.onlineCount} <span className="text-xs font-normal text-[#86868B]">/ {machines.length} 台</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3 rounded-[18px] border border-black/[0.06] bg-white px-4 py-3 shadow-[0_1px_2px_rgba(0,0,0,0.03),0_6px_16px_rgba(0,0,0,0.02)]">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#5856D6]/12 text-[#4947B8]">
+                <Sparkles className="h-5 w-5" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-[11px] font-medium text-[#6E6E73]">GPU 算力与显存</div>
+                <div className="truncate text-lg font-semibold tracking-tight text-[#1D1D1F] tabular-nums">
+                  {kpis.totalGpus} 卡
+                  {kpis.vramTotalMB > 0 && (
+                    <span className="ml-1.5 text-xs font-normal text-[#6E6E73]">
+                      {(kpis.vramUsedMB / 1024).toFixed(0)}/{(kpis.vramTotalMB / 1024).toFixed(0)} GB
+                      {kpis.avgGpuUtil !== null ? ` · ${kpis.avgGpuUtil}%` : ''}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3 rounded-[18px] border border-black/[0.06] bg-white px-4 py-3 shadow-[0_1px_2px_rgba(0,0,0,0.03),0_6px_16px_rgba(0,0,0,0.02)]">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0071E3]/10 text-[#0071E3]">
+                <Cpu className="h-5 w-5" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-[11px] font-medium text-[#6E6E73]">CPU 总核数</div>
+                <div className="text-lg font-semibold tracking-tight text-[#1D1D1F] tabular-nums">
+                  {kpis.totalCores} <span className="text-xs font-normal text-[#86868B]">vCPU{kpis.avgCpuPct !== null ? ` · 均载 ${kpis.avgCpuPct}%` : ''}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3 rounded-[18px] border border-black/[0.06] bg-white px-4 py-3 shadow-[0_1px_2px_rgba(0,0,0,0.03),0_6px_16px_rgba(0,0,0,0.02)]">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FF9500]/12 text-[#B25000]">
+                <MemoryStick className="h-5 w-5" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-[11px] font-medium text-[#6E6E73]">集群内存</div>
+                <div className="truncate text-lg font-semibold tracking-tight text-[#1D1D1F] tabular-nums">
+                  {kpis.ramTotal > 0 ? (
+                    <>
+                      {formatBytes(kpis.ramUsed, 0)}{' '}
+                      <span className="text-xs font-normal text-[#86868B]">/ {formatBytes(kpis.ramTotal, 0)}</span>
+                    </>
+                  ) : (
+                    '—'
+                  )}
+                </div>
+              </div>
+            </div>
+          </section>
+
           {/* Filter & Search Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800/80 bg-slate-900/60 px-3.5 py-2.5">
-            <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] border border-black/[0.06] bg-white px-3.5 py-2.5 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+            <div className="flex flex-wrap items-center gap-1 rounded-[11px] bg-black/[0.04] p-0.5">
               {groups.map((g) => (
                 <button
                   key={g}
                   type="button"
                   onClick={() => setGroupFilter(g)}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                  className={`rounded-[9px] px-3 py-1 text-xs font-medium transition ${
                     groupFilter === g
-                      ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/40'
-                      : 'text-slate-400 border border-transparent hover:bg-slate-800 hover:text-slate-200'
+                      ? 'bg-white text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
+                      : 'text-[#6E6E73] hover:text-[#1D1D1F]'
                   }`}
                 >
                   {g === 'ALL' ? `全部 (${machines.length})` : g}
@@ -283,14 +399,14 @@ export const App: React.FC = () => {
 
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative">
-                <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-500" />
+                <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-[#86868B]" />
                 <input
                   type="text"
                   aria-label="搜索机器"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="搜索主机名 / IP / GPU..."
-                  className="w-48 sm:w-60 rounded-lg border border-slate-700 bg-slate-950 pl-8 pr-2.5 py-1.5 text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
+                  className="w-48 sm:w-60 rounded-[10px] border border-black/[0.08] bg-[#F5F5F7] pl-8 pr-2.5 py-1.5 text-xs text-[#1D1D1F] transition focus:border-[#0071E3] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0071E3]/15"
                 />
               </div>
 
@@ -298,10 +414,10 @@ export const App: React.FC = () => {
                 type="button"
                 aria-pressed={onlyGpu}
                 onClick={() => setOnlyGpu((v) => !v)}
-                className={`flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs transition ${
+                className={`flex items-center gap-1 rounded-[10px] border px-2.5 py-1.5 text-xs font-medium transition ${
                   onlyGpu
-                    ? 'border-violet-500/40 bg-violet-500/15 text-violet-200'
-                    : 'border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200'
+                    ? 'border-[#5856D6]/30 bg-[#5856D6]/10 text-[#4947B8]'
+                    : 'border-black/[0.08] bg-[#F5F5F7] text-[#6E6E73] hover:text-[#1D1D1F]'
                 }`}
               >
                 <Filter className="h-3 w-3" />
@@ -312,22 +428,26 @@ export const App: React.FC = () => {
                 type="button"
                 aria-pressed={onlyOnline}
                 onClick={() => setOnlyOnline((v) => !v)}
-                className={`rounded-lg border px-2.5 py-1.5 text-xs transition ${
+                className={`rounded-[10px] border px-2.5 py-1.5 text-xs font-medium transition ${
                   onlyOnline
-                    ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200'
-                    : 'border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200'
+                    ? 'border-[#34C759]/30 bg-[#34C759]/12 text-[#1B7E32]'
+                    : 'border-black/[0.08] bg-[#F5F5F7] text-[#6E6E73] hover:text-[#1D1D1F]'
                 }`}
               >
                 仅在线
               </button>
 
-              <div className="flex items-center rounded-lg border border-slate-800 bg-slate-950 p-0.5">
+              <div className="flex items-center rounded-[10px] bg-black/[0.05] p-0.5">
                 <button
                   type="button"
                   onClick={() => setViewMode('grid')}
                   aria-label="卡片视图"
                   title="卡片视图"
-                  className={`rounded p-1 ${viewMode === 'grid' ? 'bg-slate-800 text-white' : 'text-slate-400'}`}
+                  className={`rounded-[8px] p-1.5 transition ${
+                    viewMode === 'grid'
+                      ? 'bg-white text-[#1D1D1F] shadow-[0_1px_2px_rgba(0,0,0,0.08)]'
+                      : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                  }`}
                 >
                   <LayoutGrid className="h-3.5 w-3.5" />
                 </button>
@@ -336,7 +456,11 @@ export const App: React.FC = () => {
                   onClick={() => setViewMode('table')}
                   aria-label="紧凑列表视图"
                   title="紧凑列表视图"
-                  className={`rounded p-1 ${viewMode === 'table' ? 'bg-slate-800 text-white' : 'text-slate-400'}`}
+                  className={`rounded-[8px] p-1.5 transition ${
+                    viewMode === 'table'
+                      ? 'bg-white text-[#1D1D1F] shadow-[0_1px_2px_rgba(0,0,0,0.08)]'
+                      : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                  }`}
                 >
                   <List className="h-3.5 w-3.5" />
                 </button>
@@ -362,20 +486,20 @@ export const App: React.FC = () => {
               ))}
             </div>
           ) : (
-            <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-slate-900/75">
+            <div className="overflow-x-auto rounded-[20px] border border-black/[0.06] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.04),0_8px_24px_rgba(0,0,0,0.03)]">
               <table className="w-full text-left text-xs">
-                <thead className="border-b border-slate-800 text-[11px] text-slate-400">
+                <thead className="border-b border-black/[0.06] bg-[#FAFAFC] text-[11px] text-[#86868B]">
                   <tr>
-                    <th className="px-4 py-3">节点</th>
-                    <th className="px-3 py-3">状态</th>
-                    <th className="px-3 py-3">当前路由</th>
-                    <th className="px-3 py-3">CPU</th>
-                    <th className="px-3 py-3">内存</th>
-                    <th className="px-3 py-3">GPU 概览</th>
-                    <th className="px-4 py-3 text-right">操作</th>
+                    <th className="px-4 py-3 font-medium">节点</th>
+                    <th className="px-3 py-3 font-medium">状态</th>
+                    <th className="px-3 py-3 font-medium">当前路由</th>
+                    <th className="px-3 py-3 font-medium">CPU</th>
+                    <th className="px-3 py-3 font-medium">内存</th>
+                    <th className="px-3 py-3 font-medium">GPU 概览</th>
+                    <th className="px-4 py-3 font-medium text-right">操作</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800/70">
+                <tbody className="divide-y divide-black/[0.05]">
                   {filteredMachines.map((m) => {
                     const mt = metricsMap[m.id];
                     const rowStatus = !m.enabled ? 'disabled' : mt?.status ?? 'connecting';
@@ -385,61 +509,61 @@ export const App: React.FC = () => {
                           .join(' · ')
                       : '—';
                     return (
-                      <tr key={m.id} className="hover:bg-slate-800/40">
+                      <tr key={m.id} className="hover:bg-[#0071E3]/[0.03]">
                         <td className="px-4 py-2.5">
-                          <div className="font-semibold text-white">{m.name}</div>
-                          <div className="font-mono text-[11px] text-slate-400">
+                          <div className="font-semibold text-[#1D1D1F]">{m.name}</div>
+                          <div className="font-mono text-[11px] text-[#6E6E73]">
                             {m.username}@{m.hostname}
                           </div>
                         </td>
                         <td className="px-3 py-2.5">
                           <span
-                            className={`rounded-full px-2 py-0.5 text-[10px] ${
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                               rowStatus === 'online'
-                                ? 'bg-emerald-500/15 text-emerald-300'
+                                ? 'bg-[#34C759]/12 text-[#1B7E32]'
                                 : rowStatus === 'offline'
-                                  ? 'bg-rose-500/15 text-rose-300'
+                                  ? 'bg-[#FF3B30]/10 text-[#D70015]'
                                   : rowStatus === 'disabled'
-                                    ? 'bg-slate-800 text-slate-400'
-                                    : 'bg-amber-500/15 text-amber-300'
+                                    ? 'bg-black/[0.06] text-[#6E6E73]'
+                                    : 'bg-[#FF9500]/14 text-[#B25000]'
                             }`}
                           >
                             {rowStatus}
                           </span>
                         </td>
-                        <td className="px-3 py-2.5 font-mono text-[11px] text-slate-300 max-w-xs truncate">
+                        <td className="px-3 py-2.5 font-mono text-[11px] text-[#3A3A3C] max-w-xs truncate">
                           {mt?.activeRoute?.label ?? routesMap[m.id]?.[0]?.label ?? '—'}
                         </td>
-                        <td className="px-3 py-2.5 font-mono">
+                        <td className="px-3 py-2.5 font-mono tabular-nums text-[#1D1D1F]">
                           {mt?.cpu ? `${mt.cpu.usagePct}% (${mt.cpu.cores}c)` : '—'}
                         </td>
-                        <td className="px-3 py-2.5 font-mono">
+                        <td className="px-3 py-2.5 font-mono tabular-nums text-[#1D1D1F]">
                           {mt?.memory
                             ? `${formatBytes(mt.memory.usedBytes, 0)}/${formatBytes(mt.memory.totalBytes, 0)} (${mt.memory.usedPct}%)`
                             : '—'}
                         </td>
-                        <td className="px-3 py-2.5 font-mono max-w-xs truncate" title={gpuSummary}>
+                        <td className="px-3 py-2.5 font-mono tabular-nums text-[#3A3A3C] max-w-xs truncate" title={gpuSummary}>
                           {gpuSummary}
                         </td>
-                        <td className="px-4 py-2.5 text-right space-x-2 whitespace-nowrap">
+                        <td className="px-4 py-2.5 text-right space-x-2.5 whitespace-nowrap font-medium">
                           <button
                             type="button"
                             onClick={() => handleOpenFiles(m.id)}
-                            className="text-cyan-300 hover:underline"
+                            className="text-[#0071E3] hover:underline"
                           >
                             文件
                           </button>
                           <button
                             type="button"
                             onClick={() => handleEditMachine(m)}
-                            className="text-slate-300 hover:underline"
+                            className="text-[#1D1D1F] hover:underline"
                           >
                             编辑
                           </button>
                           <button
                             type="button"
                             onClick={() => handleDeleteMachine(m)}
-                            className="text-rose-400 hover:underline"
+                            className="text-[#D70015] hover:underline"
                           >
                             删除
                           </button>
@@ -453,13 +577,13 @@ export const App: React.FC = () => {
           )}
 
           {filteredMachines.length === 0 && (
-            <div className="rounded-2xl border border-slate-800 bg-slate-900/50 py-12 text-center text-sm text-slate-400">
+            <div className="rounded-[20px] border border-black/[0.06] bg-white py-14 text-center text-sm text-[#86868B]">
               没有匹配当前筛选条件的机器。
             </div>
           )}
         </main>
       ) : (
-        <div className="flex flex-1 min-h-0 flex-col h-[calc(100vh-64px)]">
+        <div className="flex flex-1 min-h-0 flex-col h-[calc(100vh-58px)]">
           <FileManager
             machines={machines}
             metricsMap={metricsMap}
